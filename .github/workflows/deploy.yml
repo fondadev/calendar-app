@@ -1,0 +1,71 @@
+name: Deploy to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    # テンプレートリポ自身では動かさない
+    if: github.repository != 'fondadev/sakuhin-template'
+    runs-on: ubuntu-latest
+    outputs:
+      ready: ${{ steps.check.outputs.ready }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node
+        if: hashFiles('package.json') != ''
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Build (package.json がある場合)
+        if: hashFiles('package.json') != ''
+        run: |
+          npm ci
+          npm run build
+          echo "PUBLISH_DIR=dist" >> "$GITHUB_ENV"
+
+      - name: Static (package.json がない場合)
+        if: hashFiles('package.json') == ''
+        run: echo "PUBLISH_DIR=public" >> "$GITHUB_ENV"
+
+      - name: 公開するファイルがあるか確認
+        id: check
+        run: |
+          if [ -f "$PUBLISH_DIR/index.html" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::$PUBLISH_DIR/index.html がまだ無いので公開をスキップします"
+          fi
+
+      - uses: actions/configure-pages@v5
+        if: steps.check.outputs.ready == 'true'
+
+      - uses: actions/upload-pages-artifact@v3
+        if: steps.check.outputs.ready == 'true'
+        with:
+          path: ${{ env.PUBLISH_DIR }}
+
+  deploy:
+    needs: build
+    if: needs.build.outputs.ready == 'true'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

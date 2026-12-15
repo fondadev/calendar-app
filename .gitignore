@@ -1,0 +1,12 @@
+# OS
+.DS_Store
+
+# 依存物・ビルド結果
+node_modules/
+dist/
+
+# 秘密情報
+.env
+.env.*
+*.pem
+*.key
